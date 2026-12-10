@@ -1,0 +1,21 @@
+2026-12-10 06:51:25.769 App[30199:95130] DiskCookieStorage changing policy from 2 to 0, cookie file: file:///Users/runner/Library/Developer/CoreSimulator/Devices/043F3644-5102-494A-A897-D3E446432DBA/data/Containers/Data/Application/18363057-8A38-4966-8DCD-0B2FFD79A900/Library/Cookies/ae.maku.app.binarycookies
+Loading network plugin
+[FirebaseMessaging] Firebase was not configured: GoogleService-Info.plist is missing from the app bundle.
+⚡️  Loading app at capacitor://localhost...
+Reachable via WiFi
+⚡️  To Native ->  StatusBar setBackgroundColor 40787833
+⚡️  TO JS undefined
+⚡️  WebView loaded
+⚡️  To Native ->  App addListener 40787834
+⚡️  To Native ->  App addListener 40787835
+⚡️  To Native ->  App addListener 40787836
+⚡️  To Native ->  FirebaseMessaging addListener 40787837
+⚡️  To Native ->  FirebaseMessaging addListener 40787838
+⚡️  To Native ->  Network getStatus 40787839
+⚡️  TO JS {"connected":true,"connectionType":"wifi"}
+⚡️  To Native ->  Network addListener 40787840
+⚡️  To Native ->  SplashScreen hide 40787841
+⚡️  TO JS undefined
+⚡️  WebView loaded
+⚡️  [log] - INITIAL -> (5, 0, ) -> RUNNING
+ae.maku.app: 30199
