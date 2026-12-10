@@ -35,6 +35,9 @@ jobs:
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -5
           ls build/Build/Products/Debug-iphonesimulator/
+          APP=$(ls -d build/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          echo "localizations in the app bundle:"; ls "$APP" | grep lproj
+          plutil -p "$APP/fr.lproj/InfoPlist.strings" | head -3
       - name: Launch on iPad and iPhone
         run: |
           APP=$(ls -d build/Build/Products/Debug-iphonesimulator/*.app | head -1)
