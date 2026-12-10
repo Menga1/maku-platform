@@ -354,12 +354,6 @@ def require_login() -> None:
             password = st.text_input("Mot de passe / Password", type="password", autocomplete="current-password")
             submitted = st.form_submit_button("Se connecter / Sign in", width="stretch")
 
-        _mail = accounts.ACCESS_CONTACT_EMAIL
-        st.info(
-            "Pas de compte ? Contactez-nous pour obtenir un accès. / "
-            "No account? Contact us to get access.  \n"
-            f"✉️ [{_mail}](mailto:{_mail}?subject=MAKU%20access%20request)",
-        )
         st.caption(f"[Politique de confidentialité / Privacy policy]({accounts.PRIVACY_POLICY_URL})")
 
         if submitted:
@@ -381,18 +375,7 @@ def require_login() -> None:
                 st.stop()
 
             if _verify_credentials(username, password):
-                try:
-                    accounts.record_login_attempt(username, client_ip, succeeded=True)
-                    if st.session_state.get("_auth_source") == "database":
-                        accounts.mark_login(username)
-                except accounts.AccountStoreUnavailable:
-                    pass
-                st.session_state["authenticated"] = True
-                st.session_state["_auth_username"] = username
-                st.session_state["_auth_login_at"] = time.time()
-                st.session_state["_auth_last_seen"] = time.time()
-                _audit(_analytics.AUDIT_EVENT_LOGIN_SUCCESS if _analytics else "LOGIN_SUCCESS",
-                       actor=username, detail=f"ip={client_ip}")
+                _complete_sign_in(username, client_ip)
                 st.rerun()
             else:
                 try:
@@ -409,7 +392,85 @@ def require_login() -> None:
                 else:
                     st.error("Identifiant ou mot de passe incorrect. / Incorrect username or password.")
 
+        _render_signup(col_mid)
+
     st.stop()
+
+
+def _complete_sign_in(username: str, client_ip: str | None) -> None:
+    """Marks the session as signed in after _verify_credentials() succeeded."""
+    try:
+        accounts.record_login_attempt(username, client_ip, succeeded=True)
+        if st.session_state.get("_auth_source") == "database":
+            accounts.mark_login(username)
+    except accounts.AccountStoreUnavailable:
+        pass
+    st.session_state["authenticated"] = True
+    st.session_state["_auth_username"] = username
+    st.session_state["_auth_login_at"] = time.time()
+    st.session_state["_auth_last_seen"] = time.time()
+    _audit(_analytics.AUDIT_EVENT_LOGIN_SUCCESS if _analytics else "LOGIN_SUCCESS",
+           actor=username, detail=f"ip={client_ip}")
+
+
+def _render_signup(container) -> None:
+    """'No account?' block under the sign-in form: self-service sign-up into a
+    private demo organization (signup.py), plus the contact address for
+    joining a real company."""
+    import signup
+
+    mail = accounts.ACCESS_CONTACT_EMAIL
+    with container:
+        st.markdown("---")
+        if not signup.enabled():
+            st.info("Pas de compte ? Contactez-nous pour obtenir un accès. / "
+                    "No account? Contact us to get access.  \n"
+                    f"✉️ [{mail}](mailto:{mail}?subject=MAKU%20access%20request)")
+            return
+        st.markdown("**Pas de compte ? / No account?**")
+        with st.expander("✨ Créer un compte de démonstration gratuit / Create a free demo account"):
+            st.caption("Vous obtenez votre propre espace de démonstration, privé, avec un projet et un "
+                       "chantier prêts à l'emploi. Pour rejoindre l'espace de votre entreprise, "
+                       f"écrivez à {mail}. / You get your own private demo workspace with a project and a "
+                       f"site ready to use. To join your company's workspace, email {mail}.")
+            with st.form("signup_form", clear_on_submit=False):
+                new_username = st.text_input("Identifiant / Username", autocomplete="off",
+                                             help="3-64: lettres, chiffres . _ - @ / letters, digits . _ - @")
+                new_email = st.text_input("E-mail", autocomplete="email")
+                new_password = st.text_input("Mot de passe / Password", type="password", autocomplete="new-password",
+                                             help=f"≥ {accounts.MIN_PASSWORD_LENGTH}")
+                confirm = st.text_input("Confirmer le mot de passe / Confirm password", type="password",
+                                        autocomplete="new-password")
+                accepted = st.checkbox(f"J'accepte la [politique de confidentialité]({accounts.PRIVACY_POLICY_URL}) / "
+                                       f"I accept the [privacy policy]({accounts.PRIVACY_POLICY_URL})")
+                create = st.form_submit_button("Créer mon compte / Create my account", type="primary",
+                                               width="stretch")
+        if create:
+            if new_password != confirm:
+                st.error("Les mots de passe ne correspondent pas. / The passwords do not match.")
+                return
+            client_ip = get_client_ip()
+            try:
+                created = signup.create_account(new_username, new_email, new_password, client_ip, accepted)
+            except signup.SignupError as exc:
+                st.error(str(exc))
+                return
+            except accounts.AccountStoreUnavailable:
+                st.error("Création de compte temporairement indisponible. / "
+                         "Sign-up is temporarily unavailable. Please try again in a few minutes.")
+                return
+            if not _verify_credentials(created["username"], new_password):
+                st.error("Compte créé - connectez-vous ci-dessus. / Account created - please sign in above.")
+                return
+            _complete_sign_in(created["username"], client_ip)
+            try:
+                _analytics.set_org_context(st, organization_id=created["organization_id"],
+                                           project=signup.DEMO_PROJECT, site=signup.DEMO_SITE)
+            except Exception:  # noqa: BLE001 - the default context still lands in their demo organization
+                pass
+            st.session_state["_signup_welcome"] = True
+            st.rerun()
+        st.caption(f"✉️ [{mail}](mailto:{mail}?subject=MAKU%20access%20request)")
 
 
 def render_deprecated_credential_banner(st_module) -> None:

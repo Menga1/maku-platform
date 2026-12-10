@@ -1056,6 +1056,16 @@ def render_org_context_selector(lang: str) -> None:
         st.stop()
     if ctx.get("role") == "viewer":
         st.sidebar.info(_tx('Lecture seule : les évaluations ne sont pas enregistrées.', 'Read-only: assessments are not saved.', lang))
+    import signup
+    if signup.is_demo_organization(ctx.get("organization")):
+        import accounts
+        mail = accounts.ACCESS_CONTACT_EMAIL
+        if st.session_state.pop("_signup_welcome", False):
+            st.success(_tx("Bienvenue sur MAKU ! Votre espace de démonstration privé est prêt : choisissez un module dans le menu.",
+                           'Welcome to MAKU! Your private demo workspace is ready: pick a module from the menu.', lang),
+                       icon="🎉")
+        st.sidebar.info(_tx(f"Espace de démonstration. Pour rejoindre l'espace de votre entreprise, écrivez à {mail}.",
+                            f"Demo workspace. To join your company's workspace, email {mail}.", lang), icon="✨")
 
 
 def assess(module_key: str, regulatory_profile: dict | None = None, **inputs) -> dict:
