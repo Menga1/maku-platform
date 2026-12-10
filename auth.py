@@ -704,6 +704,70 @@ def render_admin_users_page(lang: str = "fr") -> None:
                 st.error(_tx('Base de données indisponible.', 'Database unavailable.', lang))
 
     _render_membership_admin(fr)
+    _render_admin_delete(users, lang)
+
+
+def _render_admin_delete(users: list[dict], lang: str) -> None:
+    """Administrator erasure of another account (e.g. a self-service demo
+    account, or a GDPR/PDPL request received by email) - same erasure as
+    manage_users.py delete. The account's own private demo workspace goes
+    with it."""
+    me = current_username()
+    candidates = [u["username"] for u in users if u["username"] != me]
+    st.subheader("🗑️ " + _tx('Supprimer un compte', 'Delete an account', lang))
+    if not candidates:
+        st.caption(_tx('Aucun autre compte.', 'No other accounts.', lang))
+        return
+    with st.form("admin_delete_user"):
+        target = st.selectbox(_tx('Compte', 'Account', lang), candidates)
+        confirm = st.text_input(_tx("Retapez l'identifiant pour confirmer", 'Type the username again to confirm', lang))
+        if st.form_submit_button(_tx('Supprimer définitivement', 'Delete permanently', lang), type="primary"):
+            if confirm.strip() != target:
+                st.error(_tx("L'identifiant ne correspond pas - rien n'a été supprimé.",
+                             'Username does not match - nothing was deleted.', lang))
+                return
+            try:
+                result = delete_account_as_admin(target, actor=me or "admin")
+            except accounts.AccountStoreUnavailable:
+                st.error(_tx("Base de données indisponible - rien n'a été supprimé.",
+                             'Database unavailable - nothing was deleted.', lang))
+                return
+            st.success(_tx('Compte supprimé : ', 'Account deleted: ', lang) + target
+                       + (f" ({', '.join(result['demo_workspaces'])})" if result["demo_workspaces"] else ""))
+            st.rerun()
+
+
+def delete_account_as_admin(username: str, actor: str) -> dict:
+    """Erases the account and removes the private demo workspace(s) it was the
+    only member of, when nothing else is stored there."""
+    import signup
+    a = _analytics
+    demo_orgs = []
+    with a._get_connection() as conn:
+        rows = conn.execute(
+            "SELECT o.id, o.name FROM organization_members m JOIN organizations o ON o.id = m.organization_id "
+            "WHERE m.username = ?", (username,)).fetchall()
+        for org_id, name in rows:
+            if not signup.is_demo_organization(name):
+                continue
+            others = conn.execute("SELECT COUNT(*) FROM organization_members WHERE organization_id = ? "
+                                  "AND username <> ?", (org_id, username)).fetchone()[0]
+            if not others:
+                demo_orgs.append((org_id, name))
+    counts = accounts.erase_account_data(username, requested_via=f"admin:{actor}")
+    removed = []
+    with a._get_connection() as conn:
+        for org_id, name in demo_orgs:
+            kept = sum(conn.execute(f"SELECT COUNT(*) FROM {t} WHERE organization_id = ?",
+                                    (org_id,)).fetchone()[0] for t in ("assessment_log", "site_alert_log"))
+            if kept:
+                continue
+            conn.execute("DELETE FROM sites WHERE project_id IN (SELECT id FROM projects WHERE organization_id = ?)",
+                         (org_id,))
+            conn.execute("DELETE FROM projects WHERE organization_id = ?", (org_id,))
+            conn.execute("DELETE FROM organizations WHERE id = ?", (org_id,))
+            removed.append(name)
+    return {"rows": counts, "demo_workspaces": removed}
 
 
 def _render_membership_admin(fr: bool) -> None:

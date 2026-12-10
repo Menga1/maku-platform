@@ -104,3 +104,24 @@ def test_failed_workspace_creation_leaves_no_account(fresh_db, monkeypatch):
     with pytest.raises(RuntimeError):
         make("half.made")
     assert accounts.get_user("half.made") is None
+
+
+def test_admin_deletes_demo_account_and_its_workspace(fresh_db):
+    import auth
+    created = make("to.delete")
+    sign_in("platform.admin", role="admin")
+    result = auth.delete_account_as_admin("to.delete", actor="platform.admin")
+    assert accounts.get_user("to.delete") is None
+    assert result["demo_workspaces"] == [created["organization"]]
+    assert tenancy.organization_id_by_name(created["organization"]) is None
+
+
+def test_admin_delete_keeps_real_companies(fresh_db):
+    import auth
+    acme = tenancy.create_organization(ADMIN, "ACME")
+    tenancy.set_membership(ADMIN, "worker", acme, "supervisor")
+    accounts.create_user("worker", PW, role="supervisor")
+    sign_in("platform.admin", role="admin")
+    result = auth.delete_account_as_admin("worker", actor="platform.admin")
+    assert accounts.get_user("worker") is None and result["demo_workspaces"] == []
+    assert tenancy.organization_id_by_name("ACME") == acme
