@@ -2671,3 +2671,13 @@ def test_android_release_build_is_shrunk_and_obfuscated():
     assert "@android.webkit.JavascriptInterface" in script
     fastfile = open(os.path.join(root, "mobile", "fastlane", "Fastfile"), encoding="utf-8").read()
     assert "mapping:" in fastfile
+
+
+def test_login_page_tells_people_without_an_account_how_to_get_access():
+    """Store users land on the sign-in page; MAKU has no self sign-up."""
+    import os
+    import accounts
+    src = open(os.path.join(os.path.dirname(__file__), "auth.py"), encoding="utf-8").read()
+    assert "No account? Contact us to get access." in src
+    assert "accounts.ACCESS_CONTACT_EMAIL" in src
+    assert "@" in accounts.ACCESS_CONTACT_EMAIL

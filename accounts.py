@@ -66,6 +66,9 @@ ATTEMPT_RETENTION_SECONDS = 7 * 24 * 3600
 # Consent purposes. Keep keys stable - they are stored in the database.
 PRIVACY_POLICY_VERSION = os.environ.get("MAKU_PRIVACY_POLICY_VERSION", "2026-10")
 PRIVACY_POLICY_URL = os.environ.get("MAKU_PRIVACY_POLICY_URL", "https://menga1.github.io/maku-platform/privacy.html")
+# Shown on the sign-in page: MAKU has no self sign-up, so people who install
+# it from a store need to know how to get an account.
+ACCESS_CONTACT_EMAIL = os.environ.get("MAKU_ACCESS_CONTACT_EMAIL", "mengamenga1986@gmail.com")
 CONSENT_AI = "ai_processing"
 CONSENT_LOCATION = "location"
 CONSENT_PURPOSES = (CONSENT_AI, CONSENT_LOCATION)

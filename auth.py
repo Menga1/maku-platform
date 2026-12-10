@@ -354,6 +354,12 @@ def require_login() -> None:
             password = st.text_input("Mot de passe / Password", type="password", autocomplete="current-password")
             submitted = st.form_submit_button("Se connecter / Sign in", width="stretch")
 
+        _mail = accounts.ACCESS_CONTACT_EMAIL
+        st.info(
+            "Pas de compte ? Contactez-nous pour obtenir un accès. / "
+            "No account? Contact us to get access.  \n"
+            f"✉️ [{_mail}](mailto:{_mail}?subject=MAKU%20access%20request)",
+        )
         st.caption(f"[Politique de confidentialité / Privacy policy]({accounts.PRIVACY_POLICY_URL})")
 
         if submitted:
