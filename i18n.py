@@ -2241,6 +2241,46 @@ def apply_rtl_style(st_module, lang: str) -> None:
     )
 
 
+_LANG_ALIASES = {"nb": "no", "nn": "no"}
+
+
+def normalize_lang(code) -> str | None:
+    """Map a locale such as "en-GB", "fr_FR", "zh-Hans-CN" or "nb-NO" to one of
+    the supported language codes, or None when it is not supported."""
+    if not code or not isinstance(code, str):
+        return None
+    base = code.strip().replace("_", "-").split("-")[0].lower()
+    base = _LANG_ALIASES.get(base, base)
+    return base if base in LANGUAGES.values() else None
+
+
+def initial_lang(st_module) -> str:
+    """The language a new session starts in, before the user picks one:
+    the `lang` URL parameter (set by the mobile apps from the device language),
+    then the browser's locale, then its Accept-Language header, then
+    DEFAULT_LANG. The mobile apps' permission prompts follow the device
+    language, so the interface must too (App Store guideline 4)."""
+    candidates = []
+    try:
+        candidates.append(st_module.query_params.get("lang"))
+    except Exception:
+        pass
+    try:
+        candidates.append(st_module.context.locale)
+    except Exception:
+        pass
+    try:
+        header = st_module.context.headers.get("Accept-Language") or ""
+        candidates.extend(part.split(";")[0] for part in header.split(","))
+    except Exception:
+        pass
+    for code in candidates:
+        lang = normalize_lang(code)
+        if lang:
+            return lang
+    return DEFAULT_LANG
+
+
 def language_selector(st_module, sidebar=True, key: str = "lang") -> str:
     """
     Renders the shared language selector and returns the resolved language
@@ -2251,7 +2291,7 @@ def language_selector(st_module, sidebar=True, key: str = "lang") -> str:
     """
     target = st_module.sidebar if sidebar else st_module
     if key not in st_module.session_state:
-        st_module.session_state[key] = DEFAULT_LANG
+        st_module.session_state[key] = initial_lang(st_module)
     current_label = [k for k, v in LANGUAGES.items() if v == st_module.session_state[key]][0]
     chosen_label = target.selectbox(
         t("lang_label", st_module.session_state[key]),

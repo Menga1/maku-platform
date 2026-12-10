@@ -2621,3 +2621,41 @@ class TestDatacenterArcFlashTriage:
         assert out.returncode == 0, out.stderr
         import analytics as _analytics
         assert f"Database ready - schema revision {_analytics.SCHEMA_REVISION}" in out.stderr + out.stdout
+
+
+def test_initial_lang_follows_device_language():
+    """Mobile apps pass the device language; the interface must match the
+    system permission prompts (App Store guideline 4)."""
+    from types import SimpleNamespace
+    from i18n import initial_lang, normalize_lang, DEFAULT_LANG
+
+    def fake_st(lang=None, locale=None, accept=None):
+        return SimpleNamespace(
+            query_params={"lang": lang} if lang else {},
+            context=SimpleNamespace(locale=locale, headers={"Accept-Language": accept} if accept else {}),
+        )
+
+    assert initial_lang(fake_st(lang="en-GB")) == "en"
+    assert initial_lang(fake_st(lang="ar-AE", locale="en-US")) == "ar"
+    assert initial_lang(fake_st(locale="de-DE")) == "de"
+    assert initial_lang(fake_st(accept="pt-BR,pt;q=0.9,en;q=0.8")) == "pt"
+    assert initial_lang(fake_st(lang="xx", locale="ko-KR", accept="ko")) == DEFAULT_LANG
+    assert normalize_lang("nb-NO") == "no"
+    assert normalize_lang("zh-Hans-CN") == "zh"
+    assert normalize_lang(None) is None
+
+
+def test_ios_permission_prompts_are_localized_for_every_language():
+    """Every interface language has translated iOS permission prompts."""
+    import glob, os, re
+    from i18n import LANGUAGES
+    base = os.path.join(os.path.dirname(__file__), "mobile", "native", "ios")
+    to_lproj = {"no": "nb", "zh": "zh-Hans"}
+    keys = None
+    for code in LANGUAGES.values():
+        path = os.path.join(base, f"{to_lproj.get(code, code)}.lproj", "InfoPlist.strings")
+        assert os.path.exists(path), path
+        found = re.findall(r'^"(\w+)" = "(.+)";$', open(path, encoding="utf-8").read(), re.M)
+        assert len(found) == 5 and all(v.strip() for _, v in found), path
+        keys = keys or {k for k, _ in found}
+        assert {k for k, _ in found} == keys, path

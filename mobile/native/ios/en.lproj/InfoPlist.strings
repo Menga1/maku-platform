@@ -1,0 +1,6 @@
+/* MAKU permission prompts - keep in step with scripts/configure-native.mjs */
+"NSLocationWhenInUseUsageDescription" = "MAKU uses your location to select the nearest site, local weather and the safety regulations that apply where you are working.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "MAKU uses your location only while you use the app, to select the nearest site, local weather and the safety regulations that apply where you are working.";
+"NSCameraUsageDescription" = "MAKU uses the camera to attach site photos to your HSE inspection report.";
+"NSPhotoLibraryUsageDescription" = "MAKU lets you choose existing site photos from your library to attach to your HSE inspection report.";
+"NSPhotoLibraryAddUsageDescription" = "MAKU saves site photos you take for an inspection to your photo library when you choose to keep them.";

@@ -28,6 +28,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run add:ios
           npm run assets -- --ios
+          gem install xcodeproj --no-document >/dev/null && ruby scripts/add-ios-localizations.rb
       - name: Build for the Simulator (Debug, unsigned)
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \

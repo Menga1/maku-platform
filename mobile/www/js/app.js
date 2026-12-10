@@ -233,6 +233,8 @@
     const url = new URL(path || "/", CFG.APP_ORIGIN);
     url.searchParams.set("shell", platform);
     url.searchParams.set("embed", "true");   // Streamlit Cloud: hide its own toolbar and badges
+    // Device language, so MAKU opens in the same language as the system prompts (App Review guideline 4).
+    url.searchParams.set("lang", (navigator.languages && navigator.languages[0]) || navigator.language || "en");
     if (TOP_LEVEL) {
       state.navigating = true;
       markNavStarted(true);
