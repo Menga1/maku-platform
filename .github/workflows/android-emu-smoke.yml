@@ -1,0 +1,89 @@
+# Builds the Android shell as a RELEASE build (R8 shrinking + obfuscation on,
+# exactly like the Play upload, but signed with a throwaway key), installs it on
+# an emulator, opens it, and fails if the app crashes or the Capacitor bridge
+# does not come up. Run it after any change to the native Android build.
+name: Android emulator smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "mobile/scripts/configure-native.mjs"
+      - "mobile/package.json"
+      - ".github/workflows/android-emu-smoke.yml"
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Generate the Android project (same steps as deploy.yml)
+        run: |
+          npm ci --no-audit --no-fund
+          npm run add:android
+          npm run assets -- --android
+          node -e 'const f="capacitor.config.json";const c=JSON.parse(require("fs").readFileSync(f));delete c.server.allowNavigation;delete c.server.errorPath;require("fs").writeFileSync(f,JSON.stringify(c,null,2))'
+          npx cap sync android
+          grep -n "minifyEnabled true" android/app/build.gradle
+
+      - name: Build the release APK (R8 on, throwaway signing key)
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/smoke.jks" -storepass smoketest -keypass smoketest \
+            -alias smoke -keyalg RSA -keysize 2048 -validity 1 -dname "CN=smoke" >/dev/null
+          cd android
+          ./gradlew assembleRelease --no-daemon -q \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/smoke.jks" \
+            -Pandroid.injected.signing.store.password=smoketest \
+            -Pandroid.injected.signing.key.alias=smoke \
+            -Pandroid.injected.signing.key.password=smoketest
+          ls -la app/build/outputs/apk/release/ app/build/outputs/mapping/release/mapping.txt
+          echo "classes kept/renamed by R8:"; grep -c " -> " app/build/outputs/mapping/release/mapping.txt
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Launch on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          working-directory: mobile
+          script: |
+            mkdir -p ../out
+            adb install -r android/app/build/outputs/apk/release/app-release.apk
+            adb logcat -c
+            adb shell monkey -p ae.maku.app -c android.intent.category.LAUNCHER 1
+            sleep 45
+            adb exec-out screencap -p > ../out/android_45s.png
+            adb logcat -d > ../out/logcat.txt
+            echo "--- crashes"; grep -E "FATAL EXCEPTION|AndroidRuntime: |ClassNotFoundException|NoSuchMethodError" ../out/logcat.txt | head -40 || true
+            echo "--- capacitor"; grep -iE "Capacitor" ../out/logcat.txt | head -40 || true
+            adb shell pidof ae.maku.app || { echo "::error::MAKU is not running 45 s after launch"; exit 1; }
+            if grep -qE "FATAL EXCEPTION" ../out/logcat.txt; then echo "::error::MAKU crashed - see logcat"; exit 1; fi
+
+      - name: Keep screenshot and logcat
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-smoke
+          path: out/
+          retention-days: 14

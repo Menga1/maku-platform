@@ -180,6 +180,33 @@ function configureAndroid() {
       done("targetSdk/compileSdk raised to 36 (Google Play requirement)");
     } else skip(`targetSdkVersion ${target ? target[1] : "?"}`);
   }
+  // Release builds: R8 shrinking + obfuscation. Play Console flags apps whose
+  // DEX is under 25% obfuscated ("L'optimisation du code DEX est inférieure à
+  // notre seuil"). Capacitor's own consumer rules keep every plugin class the
+  // JS bridge calls by name; the rules below cover the rest.
+  const appGradle = "android/app/build.gradle";
+  patchFile(appGradle, "shrinkResources true", (s) => {
+    const out = s.replace(/minifyEnabled\s+false/, "minifyEnabled true\n            shrinkResources true")
+                 .replace("getDefaultProguardFile('proguard-android.txt')",
+                          "getDefaultProguardFile('proguard-android-optimize.txt')");
+    if (!out.includes("minifyEnabled true")) {
+      throw new Error(`${appGradle}: release block changed - could not turn on minifyEnabled`);
+    }
+    return out;
+  }, "R8 code shrinking + obfuscation for release builds");
+  patchFile("android/app/proguard-rules.pro", "# MAKU keep rules", (s) => s + `
+# MAKU keep rules
+# Readable crash stack traces in Play Console (with the uploaded mapping file).
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
+-renamesourcefileattribute SourceFile
+# Methods the WebView calls from JavaScript by name (Capacitor bridge).
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.getcapacitor.Bridge* { *; }
+-keep class com.getcapacitor.MessageHandler { *; }
+`, "R8 keep rules (JS bridge, stack traces)");
+
   if (!fs.existsSync("android/app/google-services.json")) {
     console.log("  ! Copy google-services.json from Firebase into android/app/ to enable push.");
   }

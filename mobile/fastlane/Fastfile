@@ -87,11 +87,15 @@ platform :android do
       next
     end
 
+    # R8 mapping, so Play Console shows readable stack traces for crashes.
+    mapping = File.join(android_dir, "app", "build", "outputs", "mapping", "release", "mapping.txt")
+
     upload_to_play_store(
       package_name: APP_ID,
       json_key_data: json_key,
       track: track,
       aab: aab,
+      mapping: (File.exist?(mapping) ? mapping : nil),
       # "draft" until the app has had its first release rolled out by hand in
       # Play Console; "completed" afterwards (GitHub variable PLAY_RELEASE_STATUS).
       release_status: ENV.fetch("PLAY_RELEASE_STATUS", "completed"),

@@ -2659,3 +2659,15 @@ def test_ios_permission_prompts_are_localized_for_every_language():
         assert len(found) == 5 and all(v.strip() for _, v in found), path
         keys = keys or {k for k, _ in found}
         assert {k for k, _ in found} == keys, path
+
+
+def test_android_release_build_is_shrunk_and_obfuscated():
+    """Play flags apps under 25% DEX obfuscation; release builds must run R8."""
+    import os
+    root = os.path.dirname(__file__)
+    script = open(os.path.join(root, "mobile", "scripts", "configure-native.mjs"), encoding="utf-8").read()
+    assert "minifyEnabled true" in script and "shrinkResources true" in script
+    assert "proguard-android-optimize.txt" in script
+    assert "@android.webkit.JavascriptInterface" in script
+    fastfile = open(os.path.join(root, "mobile", "fastlane", "Fastfile"), encoding="utf-8").read()
+    assert "mapping:" in fastfile
