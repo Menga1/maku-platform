@@ -218,6 +218,35 @@ def _validate_username(username: str) -> str:
     return username
 
 
+def resolve_username(username: str) -> str | None:
+    """The stored spelling of a username, matched without regard to case
+    (phone keyboards capitalise the first letter: "Apple.reviewer"). An exact
+    match wins; a case-insensitive match is used only when it is unique."""
+    username = (username or "").strip()
+    if not username:
+        return None
+    with _conn() as conn:
+        if conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
+            return username
+        rows = conn.execute("SELECT username FROM users WHERE LOWER(username) = LOWER(?)",
+                            (username,)).fetchall()
+    return rows[0][0] if len(rows) == 1 else None
+
+
+def admin_set_password(username: str, new_password: str, actor: str) -> None:
+    """Administrator password reset (no current password needed). Ends the
+    account's other live sessions, like any password change."""
+    if get_user(username) is None:
+        raise AccountError("No such account.")
+    validate_password_strength(new_password)
+    with _conn() as conn:
+        conn.execute("UPDATE users SET password_hash = ? WHERE username = ?",
+                     (hash_password(new_password), username))
+        conn.execute("DELETE FROM login_attempts WHERE username = ? AND succeeded = 0", (username,))
+    _analytics.log_audit_event(_analytics.AUDIT_EVENT_PASSWORD_CHANGED, actor=actor,
+                               detail=f"admin reset for user={username}")
+
+
 def get_user(username: str) -> dict | None:
     with _conn() as conn:
         cur = conn.execute(
@@ -249,7 +278,7 @@ def create_user(username: str, password: str, role: str = DEFAULT_ROLE,
         raise AccountError(f"Role must be one of {', '.join(ROLES)}.")
     validate_password_strength(password)
     with _conn() as conn:
-        cur = conn.execute("SELECT 1 FROM users WHERE username = ?", (username,))
+        cur = conn.execute("SELECT 1 FROM users WHERE LOWER(username) = LOWER(?)", (username,))
         if cur.fetchone():
             raise AccountError("That username already exists.")
         conn.execute(

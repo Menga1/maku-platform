@@ -115,7 +115,7 @@ def create_account(username: str, email: str, password: str, client_ip: str | No
         if _recent_signups_from(client_ip, now) >= _per_ip_limit():
             raise SignupError("Trop de comptes créés depuis ce réseau aujourd'hui. Réessayez demain. / "
                               "Too many accounts created from this network today. Please try again tomorrow.")
-        if accounts.get_user(username) is not None:
+        if accounts.resolve_username(username) is not None:
             raise SignupError("Cet identifiant est déjà pris. / That username is already taken.")
         try:
             accounts.create_user(username, password, role=SIGNUP_ROLE, created_by=SIGNUP_ACTOR, email=email)

@@ -125,3 +125,22 @@ def test_admin_delete_keeps_real_companies(fresh_db):
     result = auth.delete_account_as_admin("worker", actor="platform.admin")
     assert accounts.get_user("worker") is None and result["demo_workspaces"] == []
     assert tenancy.organization_id_by_name("ACME") == acme
+
+
+def test_username_sign_in_ignores_case_from_phone_keyboards(fresh_db):
+    accounts.create_user("apple.reviewer", PW, role="supervisor")
+    assert accounts.resolve_username("Apple.reviewer") == "apple.reviewer"
+    assert accounts.resolve_username(" APPLE.REVIEWER ") == "apple.reviewer"
+    assert accounts.resolve_username("nobody") is None
+    with pytest.raises(accounts.AccountError):
+        accounts.create_user("Apple.Reviewer", PW, role="viewer")   # no case-only duplicates
+
+
+def test_admin_can_reset_a_password(fresh_db):
+    accounts.create_user("apple.reviewer", PW, role="supervisor")
+    accounts.admin_set_password("apple.reviewer", "Brand-New-Pass-2026", actor="admin")
+    user = accounts.get_user("apple.reviewer")
+    assert accounts.verify_password(user["password_hash"], "Brand-New-Pass-2026")
+    assert not accounts.verify_password(user["password_hash"], PW)
+    with pytest.raises(accounts.AccountError):
+        accounts.admin_set_password("apple.reviewer", "short", actor="admin")

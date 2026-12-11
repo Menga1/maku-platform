@@ -358,6 +358,10 @@ def require_login() -> None:
 
         if submitted:
             username = (username or "").strip()
+            try:
+                username = accounts.resolve_username(username) or username
+            except accounts.AccountStoreUnavailable:
+                pass
             client_ip = get_client_ip()
             try:
                 locked, retry_after = accounts.lockout_status(username, client_ip)
@@ -704,7 +708,36 @@ def render_admin_users_page(lang: str = "fr") -> None:
                 st.error(_tx('Base de données indisponible.', 'Database unavailable.', lang))
 
     _render_membership_admin(fr)
+    _render_admin_reset_password(users, lang)
     _render_admin_delete(users, lang)
+
+
+def _render_admin_reset_password(users: list[dict], lang: str) -> None:
+    """Administrator sets a new password for another account (e.g. the App
+    Review demo account), without knowing the old one."""
+    me = current_username()
+    candidates = [u["username"] for u in users if u["username"] != me]
+    st.subheader("🔑 " + _tx('Réinitialiser un mot de passe', 'Reset a password', lang))
+    if not candidates:
+        return
+    with st.form("admin_reset_password", clear_on_submit=True):
+        target = st.selectbox(_tx('Compte', 'Account', lang), candidates, key="reset_pw_target")
+        pw1 = st.text_input(_tx('Nouveau mot de passe', 'New password', lang), type="password",
+                            autocomplete="new-password", help=f"≥ {accounts.MIN_PASSWORD_LENGTH}")
+        pw2 = st.text_input(_tx('Confirmer', 'Confirm', lang), type="password", autocomplete="new-password")
+        if st.form_submit_button(_tx('Définir le mot de passe', 'Set password', lang), type="primary"):
+            if pw1 != pw2:
+                st.error(_tx('Les mots de passe ne correspondent pas.', 'The passwords do not match.', lang))
+                return
+            try:
+                accounts.admin_set_password(target, pw1, actor=me or "admin")
+            except accounts.AccountError as exc:
+                st.error(str(exc))
+                return
+            except accounts.AccountStoreUnavailable:
+                st.error(_tx('Base de données indisponible.', 'Database unavailable.', lang))
+                return
+            st.success(_tx('Mot de passe mis à jour pour ', 'Password updated for ', lang) + target)
 
 
 def _render_admin_delete(users: list[dict], lang: str) -> None:
